@@ -1,0 +1,74 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: mercadosur-postgres
+    environment:
+      POSTGRES_DB: mercadosur
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - mercadosur-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: mercadosur-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - mercadosur-network
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: mercadosur-jaeger
+    ports:
+      - "16686:16686"
+      - "14268:14268"
+    environment:
+      COLLECTOR_OTLP_ENABLED: true
+    networks:
+      - mercadosur-network
+
+  api:
+    build: .
+    container_name: mercadosur-api
+    ports:
+      - "8080:8080"
+    environment:
+      - SERVER_PORT=8080
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_NAME=mercadosur
+      - DB_SSL_MODE=disable
+      - REDIS_URL=redis:6379
+      - OTEL_ENABLED=true
+      - JAEGER_ENDPOINT=http://jaeger:14268/api/traces
+      - OTEL_SERVICE_NAME=mercadosur-api
+      - OTEL_ENVIRONMENT=development
+    depends_on:
+      - postgres
+      - redis
+      - jaeger
+    volumes:
+      - ./.env:/app/.env
+    networks:
+      - mercadosur-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  mercadosur-network:
+    driver: bridge
